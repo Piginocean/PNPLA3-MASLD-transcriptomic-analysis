@@ -2,27 +2,31 @@
 library(DESeq2)
 
 # 1. Load unnormalized gene-level counts and sample metadata.
-# Metadata is not included in the public deposit due to potential privacy concerns.
+# Sample-level metadata are made publicly available to support analytical
+# reproducibility. Public access may be restricted or withdrawn should
+# ethical or participant privacy concerns arise.
 
 count <- as.matrix(read.delim("Dataset2_PRJNA558102_gene_counts.tsv.gz",
                               row.names = 1, check.names = FALSE))
-cli <- read.delim("Dataset2_sample_metadata.tsv", row.names = 1,
-                  check.names = FALSE)
+cli <- read.csv("Dataset2_metadata.csv", row.names = 1, check.names = FALSE)
+
 stopifnot(setequal(colnames(count), rownames(cli)),
           !anyDuplicated(colnames(count)))
 cli <- cli[colnames(count), , drop = FALSE]
 
 # Harmonize disease-stage labels.
-stage_map <- c("control" = "Control", "Control" = "Control",
-               "NAFL" = "MASL", "NASH_F0-F1" = "MASH_early",
-               "NASH_F2" = "MASH_early", "NASH_F3" = "MASH_late",
-               "NASH_F4" = "MASH_late")
-original_group <- sub("^group in paper: ", "", cli$group_in_paper)
-cli$group <- factor(unname(stage_map[original_group]),
-                    levels = c("Control", "MASL", "MASH_early", "MASH_late"))
-stopifnot(!anyNA(cli$group), all(cli$genotype %in% c("CC", "CG", "GG")))
-cli$compare <- relevel(factor(paste(cli$genotype, cli$group, sep = "_")),
-                       ref = "CC_Control")
+stage_map <- c(
+  "Control" = "Control",
+  "NAFL" = "MASL",
+  "NASH_early" = "MASH_early",
+  "NASH_late" = "MASH_late")
+
+cli$group <- factor(unname(stage_map[as.character(cli$group)]),
+  levels = c("Control", "MASL", "MASH_early", "MASH_late"))
+
+stopifnot(!anyNA(cli$group),all(cli$genotype %in% c("CC", "CG", "GG")))
+
+cli$compare <- relevel(factor(paste(cli$genotype, cli$group, sep = "_")))
 
 # 2. Fit DESeq2 using the original design (no additional prefilter or SVA).
 dds <- DESeqDataSetFromMatrix(countData = count, colData = cli,

@@ -3,20 +3,21 @@ library(DESeq2)
 library(sva)
 
 # 1. Load unnormalized gene-level counts and sample metadata.
-# Metadata is not included in the public deposit due to potential privacy concerns.
+# Sample-level metadata are made publicly available to support analytical
+# reproducibility. Public access may be restricted or withdrawn should
+# ethical or participant privacy concerns arise.
 
-count <- as.matrix(read.delim("Dataset1_PRJNA512027_gene_counts.tsv.gz",
-                              row.names = 1, check.names = FALSE))
-p <- read.delim("Dataset1_sample_metadata.tsv", row.names = 1,
-                check.names = FALSE)
-stopifnot(setequal(colnames(count), rownames(p)),
-          !anyDuplicated(colnames(count)))
-p <- p[colnames(count), , drop = FALSE]
-stopifnot(all(p$genotype %in% c("CC", "CG", "GG")),
-          all(p$group %in% c("NORMAL", "STEATOSIS", "Lob", "Fibrosis")))
-p$compare <- factor(paste(p$genotype, p$group, sep = "_"))
+count <- as.matrix(read.delim("Dataset1_PRJNA512027_gene_counts.tsv.gz",row.names = 1,check.names = FALSE))
 
-dds <- DESeqDataSetFromMatrix(countData = count, colData = p,
+cli <- read.csv("Dataset1_metadata.csv", row.names = 1, check.names = FALSE)
+cli <- cli[colnames(count), , drop = FALSE]
+
+stopifnot(all(cli$genotype %in% c("CC", "CG", "GG")),
+          all(cli$group %in% c("NORMAL", "STEATOSIS", "Lob", "Fibrosis")))
+
+cli$compare <- factor(paste(cli$genotype, cli$group, sep = "_"))
+
+dds <- DESeqDataSetFromMatrix(countData = count, colData = cli,
                               design = ~ compare)
 
 # 2. Estimate surrogate variables.
@@ -82,14 +83,19 @@ primary <- extract_results(ddsCompare, contrast_list)
 print(primary$summary)
 
 # 5. Sensitivity analysis with additional adjustment for sex, age and BMI.
-# Set TRUE when the authorized metadata also contains sex, age and bmi_surg.
+# Additional clinical covariates (sex, age, and BMI) are not included
+# in this repository. Please refer to the original publication and its
+# associated data resources for these variables.
+# Set TRUE when these covariates (sex, age, and bmi_surg) are available
+# in the metadata file.
+
 run_covariate_adjustment <- FALSE
 if (run_covariate_adjustment) {
   stopifnot(all(c("sex", "age", "bmi_surg") %in% names(colData(ddssva))),
             !anyNA(ddssva$sex), !anyNA(ddssva$age), !anyNA(ddssva$bmi_surg))
   ddssva$sex <- factor(ddssva$sex)
   stopifnot(is.numeric(ddssva$age), is.numeric(ddssva$bmi_surg))
-  design(ddssva) <- reformulate(c(sv_names, "sex+age+bmi_surg+compare"))
+  design(ddssva) <- reformulate(c(sv_names, "sex", "age", "bmi_surg", "compare"))  
   ddsCompare_adjusted <- DESeq(ddssva)
   adjusted <- extract_results(ddsCompare_adjusted, contrast_list)
   print(adjusted$summary)
