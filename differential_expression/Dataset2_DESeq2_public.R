@@ -26,8 +26,6 @@ cli$group <- factor(unname(stage_map[as.character(cli$group)]),
 
 stopifnot(!anyNA(cli$group),all(cli$genotype %in% c("CC", "CG", "GG")))
 
-cli$compare <- relevel(factor(paste(cli$genotype, cli$group, sep = "_")))
-
 # 2. Fit DESeq2 using the original design (no additional prefilter or SVA).
 dds <- DESeqDataSetFromMatrix(countData = count, colData = cli,
                               design = ~ compare)
